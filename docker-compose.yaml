@@ -57,6 +57,8 @@ services:
   alloy:
     image: grafana/alloy:latest
     container_name: demo-alloy
+    security_opt:
+      - seccomp:unconfined
     command:
       - run
       - --server.http.listen-addr=0.0.0.0:12345

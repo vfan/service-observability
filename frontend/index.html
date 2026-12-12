@@ -238,6 +238,7 @@
       <div class="header-links">
         <a class="link-btn" href="http://localhost:3000/d/go-logs-o11y/go-service-logs" target="_blank">日志大盘 ↗</a>
         <a class="link-btn" href="http://localhost:3000/d/go-metrics-o11y" target="_blank">指标大盘 ↗</a>
+        <a class="link-btn" style="background:#7c3aed;" href="http://localhost:3000/explore?schemaVersion=1&panes=%7B%22t1%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceqlSearch%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D%7D" target="_blank">Tempo 链路 ↗</a>
         <a class="link-btn secondary" href="http://localhost:9090/query" target="_blank">Prometheus ↗</a>
         <a class="link-btn secondary" href="http://localhost:12345" target="_blank">Alloy UI ↗</a>
         <a class="link-btn secondary" href="http://localhost:3000/explore" target="_blank">Explore ↗</a>
@@ -307,7 +308,7 @@
 
     <div class="panel">
       <div class="panel-title">
-        <span>最近请求记录（点击「追踪日志」可按 Request ID 在 Grafana 串联跨服务日志）</span>
+        <span>最近请求记录（点击「日志 ↗」按 Request ID 查跨服务日志，点击「链路 ↗」查看 Tempo 4 层瀑布图）</span>
         <button class="small-btn" onclick="clearHistory()">清空记录</button>
       </div>
       <table>
@@ -411,7 +412,7 @@
       tbody.innerHTML = historyList.map(row => {
         const badgeClass = row.status >= 500 || row.status === 0 ? "badge-err"
           : (row.status >= 400 ? "badge-warn" : "badge-ok");
-        const grafanaUrl = `http://localhost:3000/d/go-logs-o11y/go-service-logs?orgId=1&var-service=All&var-level=All&var-request_id=${encodeURIComponent(row.requestId)}&from=now-15m&to=now`;
+        const grafanaUrl = `http://localhost:3000/d/go-logs-o11y/go-service-logs?orgId=1&var-service=%24__all&var-level=%24__all&var-request_id=${encodeURIComponent(row.requestId)}&from=now-15m&to=now`;
         const tempoPanes = encodeURIComponent(JSON.stringify({
           t1: {
             datasource: "tempo",
