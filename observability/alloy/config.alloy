@@ -1,0 +1,62 @@
+// Grafana Alloy 日志采集配置（Promtail 的官方下一代演进版本）
+// 运行后可访问 http://localhost:12345 查看可视化采集管道拓扑
+
+// 1. 通过 Docker Socket 自动发现带有 logging=alloy 标签的容器
+discovery.docker "go_services" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+
+  filter {
+    name   = "label"
+    values = ["logging=alloy"]
+  }
+}
+
+// 2. 提取 service（Compose 服务名）与 container 标签
+discovery.relabel "go_services" {
+  targets = discovery.docker.go_services.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+// 3. 采集 Docker 容器标准输出日志并送入处理管道
+loki.source.docker "go_services" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.relabel.go_services.output
+  forward_to       = [loki.process.parse_json.receiver]
+  refresh_interval = "5s"
+}
+
+// 4. 解析 Go log/slog 输出的 JSON，仅将低基数的 level 提取为 Loki Label
+// 注意：高基数字段（request_id、trace_id、order_id）保留在日志正文中，不做 Label
+loki.process "parse_json" {
+  stage.json {
+    expressions = {
+      level = "level",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
+  forward_to = [loki.write.local_loki.receiver]
+}
+
+// 5. 推送日志到 Loki
+loki.write "local_loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

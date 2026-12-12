@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>服务端可观测性全链路实战课 · Prometheus + Loki + Alloy + Tempo + Grafana</title>
+  <style>
+    :root {
+      --ink: #0f172a;
+      --ink-soft: #334155;
+      --muted: #64748b;
+      --paper: #f8fafc;
+      --surface: #ffffff;
+      --dark-bg: #0b1120;
+      --dark-surface: #131c31;
+      --dark-border: #24324d;
+      --light-border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.12);
+      --orange: #ea580c;
+      --green: #16a34a;
+      --purple: #7c3aed;
+      --red: #dc2626;
+      --amber: #d97706;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--sans);
+      background: var(--dark-bg);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Deck container */
+    .deck {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slide {
+      flex: 0 0 100vw;
+      width: 100vw;
+      height: 100vh;
+      padding: 4.5vh 5.5vw 7.5vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .slide.light {
+      background: var(--paper);
+      color: var(--ink);
+      background-image: radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    .slide.dark {
+      background: var(--dark-bg);
+      color: #f1f5f9;
+      background-image: radial-gradient(rgba(148, 163, 184, 0.09) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    .slide.hero-accent {
+      background: #1d4ed8;
+      color: #ffffff;
+      background-image: linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+
+    /* Top chrome */
+    .chrome {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding-bottom: 1.4vh;
+      border-bottom: 1px solid var(--light-border);
+      opacity: 0.85;
+      flex-shrink: 0;
+    }
+    .slide.dark .chrome { border-bottom-color: var(--dark-border); color: #94a3b8; }
+    .slide.hero-accent .chrome { border-bottom-color: rgba(255,255,255,0.25); color: rgba(255,255,255,0.85); }
+
+    /* Main content area */
+    .body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2.2vh;
+      min-height: 0;
+      padding: 1.8vh 0;
+    }
+
+    /* Typography */
+    .kicker {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.6vh;
+    }
+    .slide.dark .kicker { color: #60a5fa; }
+    .slide.hero-accent .kicker { color: #bfdbfe; }
+
+    h1.hero-title {
+      font-size: min(4.8vw, 7.6vh);
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+    }
+    h2.slide-title {
+      font-size: min(2.7vw, 4.4vh);
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.015em;
+    }
+    p.lead {
+      font-size: min(1.35vw, 2.2vh);
+      line-height: 1.6;
+      color: var(--ink-soft);
+      max-width: 72ch;
+    }
+    .slide.dark p.lead { color: #cbd5e1; }
+    .slide.hero-accent p.lead { color: rgba(255,255,255,0.9); }
+
+    /* Grids & Cards */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; align-items: stretch; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.6vw; align-items: stretch; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vw; align-items: stretch; }
+    .grid-12 { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1.6vw; align-items: stretch; }
+    .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; }
+    .span-7 { grid-column: span 7; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--light-border);
+      padding: 2vh 1.6vw;
+      display: flex;
+      flex-direction: column;
+      gap: 1vh;
+    }
+    .slide.dark .card {
+      background: var(--dark-surface);
+      border-color: var(--dark-border);
+    }
+    .card.accent-top { border-top: 3px solid var(--accent); }
+    .card.orange-top { border-top: 3px solid var(--orange); }
+    .card.green-top { border-top: 3px solid var(--green); }
+    .card.purple-top { border-top: 3px solid var(--purple); }
+    .card.red-top { border-top: 3px solid var(--red); }
+
+    .card h3 {
+      font-size: min(1.35vw, 2.2vh);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card p, .card li {
+      font-size: min(1.05vw, 1.8vh);
+      line-height: 1.55;
+      color: var(--ink-soft);
+    }
+    .slide.dark .card p, .slide.dark .card li { color: #cbd5e1; }
+    .card ul { padding-left: 1.2em; display: flex; flex-direction: column; gap: 0.6vh; }
+
+    .pill {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 9px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(37, 99, 235, 0.25);
+    }
+    .slide.dark .pill { background: rgba(96, 165, 250, 0.14); color: #93c5fd; border-color: rgba(96, 165, 250, 0.3); }
+    .pill.orange { background: rgba(234, 88, 12, 0.14); color: #fb923c; border-color: rgba(234, 88, 12, 0.3); }
+    .pill.green { background: rgba(22, 163, 74, 0.14); color: #4ade80; border-color: rgba(22, 163, 74, 0.3); }
+    .pill.purple { background: rgba(124, 58, 237, 0.14); color: #c084fc; border-color: rgba(124, 58, 237, 0.3); }
+    .pill.red { background: rgba(220, 38, 38, 0.14); color: #f87171; border-color: rgba(220, 38, 38, 0.3); }
+
+    /* Tables */
+    table.spec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: min(1.02vw, 1.75vh);
+    }
+    table.spec-table th, table.spec-table td {
+      padding: 1.15vh 1vw;
+      border-bottom: 1px solid var(--light-border);
+      text-align: left;
+      vertical-align: top;
+    }
+    .slide.dark table.spec-table th, .slide.dark table.spec-table td {
+      border-bottom-color: var(--dark-border);
+    }
+    table.spec-table th {
+      font-family: var(--mono);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.03);
+    }
+    .slide.dark table.spec-table th {
+      color: #94a3b8;
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    /* Code blocks */
+    .code-wrap {
+      position: relative;
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #1e293b;
+      padding: 1.4vh 1.2vw;
+      font-family: var(--mono);
+      font-size: min(0.92vw, 1.6vh);
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .slide.dark .code-wrap {
+      background: #060a14;
+      border-color: var(--dark-border);
+    }
+    .code-wrap .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: #1e293b;
+      color: #94a3b8;
+      border: 1px solid #334155;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    .code-wrap .copy-btn:hover { background: #334155; color: #fff; }
+    .c-cmt { color: #64748b; }
+    .c-kw { color: #60a5fa; }
+    .c-str { color: #4ade80; }
+    .c-num { color: #fbbf24; }
+    .c-err { color: #f87171; }
+
+    /* Architecture Diagram Boxes */
+    .arch-layer {
+      border: 1px solid var(--light-border);
+      background: rgba(255, 255, 255, 0.85);
+      padding: 1.4vh 1.4vw;
+      display: flex;
+      flex-direction: column;
+      gap: 1vh;
+    }
+    .slide.dark .arch-layer {
+      border-color: var(--dark-border);
+      background: rgba(19, 28, 49, 0.8);
+    }
+    .layer-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .node-row {
+      display: flex;
+      gap: 1vw;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .node-box {
+      flex: 1;
+      min-width: 140px;
+      padding: 1.1vh 1vw;
+      border: 1px solid var(--light-border);
+      background: var(--surface);
+      font-size: min(0.98vw, 1.65vh);
+      font-weight: 600;
+      text-align: center;
+    }
+    .slide.dark .node-box {
+      background: #0f172a;
+      border-color: var(--dark-border);
+      color: #f1f5f9;
+    }
+    .node-box small {
+      display: block;
+      font-weight: 400;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .node-box.b-blue { border-left: 4px solid var(--accent); }
+    .node-box.b-orange { border-left: 4px solid var(--orange); }
+    .node-box.b-green { border-left: 4px solid var(--green); }
+    .node-box.b-purple { border-left: 4px solid var(--purple); }
+    .arrow-down {
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 600;
+      padding: 0.3vh 0;
+    }
+
+    /* Waterfall Chart */
+    .waterfall {
+      display: flex;
+      flex-direction: column;
+      gap: 1.1vh;
+      background: var(--surface);
+      border: 1px solid var(--light-border);
+      padding: 1.8vh 1.5vw;
+    }
+    .wf-row {
+      display: grid;
+      grid-template-columns: 28% 1fr 90px;
+      align-items: center;
+      gap: 12px;
+      font-size: min(0.95vw, 1.65vh);
+    }
+    .wf-name { font-family: var(--mono); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wf-track {
+      height: 24px;
+      background: #f1f5f9;
+      position: relative;
+      border: 1px solid #e2e8f0;
+    }
+    .wf-bar {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      display: flex;
+      align-items: center;
+      padding-left: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #fff;
+      font-weight: 600;
+    }
+    .wf-dur { font-family: var(--mono); text-align: right; color: var(--ink-soft); font-weight: 600; }
+
+    /* Flow steps */
+    .step-flow {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 0.9vw;
+    }
+    .step-item {
+      background: var(--dark-surface);
+      border: 1px solid var(--dark-border);
+      border-top: 3px solid var(--accent);
+      padding: 1.6vh 1vw;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8vh;
+    }
+    .step-num {
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 800;
+      color: #60a5fa;
+    }
+    .step-item h4 { font-size: min(1.05vw, 1.8vh); color: #f8fafc; }
+    .step-item p { font-size: min(0.9vw, 1.55vh); color: #94a3b8; line-height: 1.45; }
+
+    /* Bottom navigation bar */
+    .nav-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 5.4vh;
+      min-height: 40px;
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2.5vw;
+      color: #cbd5e1;
+      font-family: var(--mono);
+      font-size: 12px;
+      z-index: 100;
+    }
+    .progress-track {
+      position: fixed;
+      bottom: 5.4vh;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(148, 163, 184, 0.2);
+      z-index: 101;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 5%;
+      transition: width 0.3s ease;
+    }
+    .nav-btns { display: flex; gap: 8px; align-items: center; }
+    .nav-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      padding: 5px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .nav-btn:hover { background: #334155; color: #fff; }
+
+    /* Overview Grid (ESC) */
+    .overview-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 10, 20, 0.96);
+      z-index: 200;
+      display: none;
+      flex-direction: column;
+      padding: 3vh 4vw;
+      overflow-y: auto;
+    }
+    .overview-overlay.open { display: flex; }
+    .overview-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #f8fafc;
+      margin-bottom: 2.5vh;
+      font-family: var(--mono);
+    }
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .ov-card {
+      background: #131c31;
+      border: 1px solid #24324d;
+      padding: 16px;
+      cursor: pointer;
+      color: #e2e8f0;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .ov-card:hover { border-color: #60a5fa; transform: translateY(-2px); }
+    .ov-card.active { border-color: #3b82f6; border-width: 2px; }
+    .ov-num { font-family: var(--mono); font-size: 12px; color: #60a5fa; margin-bottom: 6px; }
+    .ov-title { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+    .ov-sub { font-size: 12px; color: #94a3b8; }
+
+    code.inline {
+      font-family: var(--mono);
+      font-size: 0.9em;
+      padding: 1px 6px;
+      background: rgba(37, 99, 235, 0.1);
+      color: #1d4ed8;
+    }
+    .slide.dark code.inline {
+      background: rgba(96, 165, 250, 0.15);
+      color: #93c5fd;
+    }
+    .highlight-box {
+      border-left: 4px solid var(--accent);
+      background: rgba(37, 99, 235, 0.06);
+      padding: 1.3vh 1.4vw;
+      font-size: min(1.05vw, 1.8vh);
+      line-height: 1.55;
+    }
+    .slide.dark .highlight-box {
+      background: rgba(37, 99, 235, 0.14);
+      color: #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+
+<div class="deck" id="deck">
+
+  <!-- ==================== SLIDE 01: COVER ==================== -->
+  <section class="slide dark" data-title="课程封面：服务端可观测性全链路实战">
+    <div class="chrome">
+      <span>OBSERVABILITY ENGINEERING COURSE · GO + DOCKER COMPOSE</span>
+      <span>01 / 18</span>
+    </div>
+    <div class="body" style="gap: 3vh;">
+      <div>
+        <div class="kicker">SERVER-SIDE OBSERVABILITY · FULL-STACK HANDS-ON LAB</div>
+        <h1 class="hero-title">服务端可观测性实战课<br/><span style="color:#60a5fa;">从一行日志到全链路排障</span></h1>
+      </div>
+      <p class="lead">
+        基于 <strong>Go + Nginx + Grafana Alloy + Loki + Prometheus + Tempo + Grafana</strong> 构建一键可运行的微服务实验环境，彻底讲透现代云原生后端的<strong>指标（Metrics）、日志（Logs）与链路追踪（Traces）</strong>。
+      </p>
+      <div class="grid-3" style="margin-top: 1vh;">
+        <div class="card orange-top">
+          <h3><span class="pill orange">METRICS</span> Prometheus</h3>
+          <p><strong>系统运行得怎么样？</strong><br/>定时拉取 QPS、错误率、P95 延迟与业务库存指标，负责宏观监控与告警。</p>
+        </div>
+        <div class="card green-top">
+          <h3><span class="pill green">LOGS</span> Alloy + Loki</h3>
+          <p><strong>系统具体发生了什么？</strong><br/>收集 Go JSON 结构化日志，低基数索引 + 压缩存储，负责定位具体根因。</p>
+        </div>
+        <div class="card purple-top">
+          <h3><span class="pill purple">TRACES</span> OTLP + Tempo</h3>
+          <p><strong>一次请求到底慢在哪里？</strong><br/>基于 W3C traceparent 绘制跨服务耗时瀑布图，实现三柱联动一键互跳。</p>
+        </div>
+      </div>
+    </div>
+    <div style="font-family:var(--mono); font-size:12px; color:#64748b;">
+      键盘操作：← / → 翻页 · Space 下一页 · ESC 幻灯片总览 · 点击代码块右上角可一键复制
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 02: WHY OBSERVABILITY ==================== -->
+  <section class="slide light" data-title="为什么需要可观测性？">
+    <div class="chrome">
+      <span>PART 01 · 背景与痛点</span>
+      <span>02 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">THE MICROSERVICES DEBUGGING CRISIS</div>
+        <h2 class="slide-title">为什么微服务时代不能靠 <code class="inline">tail -f</code> 排障？</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card red-top">
+          <h3>传统黑盒排障的 4 大噩梦</h3>
+          <ul>
+            <li><strong>日志分散在不同容器</strong>：一次下单经过 Nginx → 订单服务 → 库存服务，出错时要登 3 个容器逐个翻日志。</li>
+            <li><strong>并发日志交错混乱</strong>：100 个用户同时请求，<code class="inline">fmt.Println</code> 混成一团，分不清哪两行属于同一次请求。</li>
+            <li><strong>容器重启即丢失</strong>：Docker 容器重建后，未采集的本地日志直接蒸发，无法复盘线上故障。</li>
+            <li><strong>缺乏宏观视角</strong>：日志只能查单条细节，无法第一时间回答“现在错误率是不是飙到 5% 了？”。</li>
+          </ul>
+        </div>
+        <div class="card accent-top">
+          <h3>可观测性（Observability）带来的质变</h3>
+          <ul>
+            <li><strong>从被动救火 → 主动发现</strong>：Prometheus 指标异常自动触发 Grafana 告警，比用户更早发现问题。</li>
+            <li><strong>从大海捞针 → 秒级锁定</strong>：通过 <code class="inline">request_id</code> / <code class="inline">trace_id</code> 一键串联跨服务完整上下文。</li>
+            <li><strong>业务与观测彻底解耦</strong>：业务代码只需输出标准 JSON 到 <code class="inline">stdout</code>、暴露 <code class="inline">/metrics</code>、异步上报 OTLP。</li>
+            <li><strong>基础设施即代码（IaC）</strong>：数据源、大盘、采集规则全部版本化，一键 <code class="inline">docker compose up</code> 复现。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="highlight-box">
+        <strong>核心一句话：</strong><strong>Prometheus 帮你发现问题，Tempo 帮你定位慢在哪一跳，Loki 帮你查明具体根因，Grafana 把三者关联在一起。</strong>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 03: THREE PILLARS ==================== -->
+  <section class="slide dark" data-title="可观测性三大支柱对比">
+    <div class="chrome">
+      <span>PART 01 · 核心认知</span>
+      <span>03 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">THE THREE PILLARS OF OBSERVABILITY</div>
+        <h2 class="slide-title">Metrics · Logs · Traces：各自解决什么问题？</h2>
+      </div>
+      <div class="grid-3">
+        <div class="card orange-top">
+          <div class="pill orange" style="align-self:flex-start;">01 · METRICS（指标）</div>
+          <h3>代表组件：Prometheus</h3>
+          <p><strong>核心问题：系统运行得怎么样？</strong></p>
+          <ul>
+            <li>纯数字 + 时间戳 + 标签（时序数据）</li>
+            <li>存储成本极低（单点 1~2 字节）</li>
+            <li>擅长：CPU/内存、QPS、P95/P99 延迟、错误率、业务库存</li>
+            <li>查询语言：<strong>PromQL</strong></li>
+          </ul>
+        </div>
+        <div class="card green-top">
+          <div class="pill green" style="align-self:flex-start;">02 · LOGS（日志）</div>
+          <h3>代表组件：Alloy + Loki</h3>
+          <p><strong>核心问题：系统具体发生了什么？</strong></p>
+          <ul>
+            <li>离散的结构化 JSON 事件流</li>
+            <li>保留完整报错栈、SQL、业务参数</li>
+            <li>擅长：定位具体异常原因、审计追踪、业务状态排查</li>
+            <li>查询语言：<strong>LogQL</strong></li>
+          </ul>
+        </div>
+        <div class="card purple-top">
+          <div class="pill purple" style="align-self:flex-start;">03 · TRACES（链路追踪）</div>
+          <h3>代表组件：OTLP + Tempo</h3>
+          <p><strong>核心问题：一次请求到底慢在哪里？</strong></p>
+          <ul>
+            <li>记录请求经过每个微服务与 DB 的 Span 时间轴</li>
+            <li>还原完整父子调用树与瀑布图</li>
+            <li>擅长：跨服务性能瓶颈分析、超时归因</li>
+            <li>查询语言：<strong>TraceQL</strong></li>
+          </ul>
+        </div>
+      </div>
+      <div class="highlight-box">
+        <strong>选型经验：</strong>中小型项目先上 <strong>Prometheus + Loki + Grafana + Alloy</strong> 即可满足 90% 日常监控与排障；当微服务调用链超过 3 跳、接口耗时难以定位时，再引入 <strong>OpenTelemetry + Tempo</strong> 补齐最后一环。
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 04: FULL ARCHITECTURE ==================== -->
+  <section class="slide light" data-title="生产级可观测性全景架构图">
+    <div class="chrome">
+      <span>PART 01 · 全景架构</span>
+      <span>04 / 18</span>
+    </div>
+    <div class="body" style="gap: 1.4vh;">
+      <div>
+        <div class="kicker">END-TO-END PRODUCTION ARCHITECTURE</div>
+        <h2 class="slide-title">Prometheus + Loki + Tempo + Grafana 协同全景图</h2>
+      </div>
+
+      <div class="arch-layer">
+        <div class="layer-tag">Layer 1 · 数据源层（应用与基础设施）</div>
+        <div class="node-row">
+          <div class="node-box b-blue">业务服务（Go / Node.js / Nginx）<small>输出 JSON Logs · 暴露 /metrics · 上报 OTLP Traces</small></div>
+          <div class="node-box b-blue">服务器 / Docker / Kubernetes<small>Node Exporter · cAdvisor · 容器标准输出日志</small></div>
+        </div>
+      </div>
+
+      <div class="arrow-down">▼ Metrics (Pull 定时拉取) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ▼ Logs (Alloy 采集 Push) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ▼ Traces (OTLP HTTP/gRPC Push)</div>
+
+      <div class="arch-layer">
+        <div class="layer-tag">Layer 2 · 采集与存储层（LGTM / PLG 核心引擎）</div>
+        <div class="node-row">
+          <div class="node-box b-orange">Prometheus (:9090)<small>指标拉取、TSDB 时序存储、PromQL</small></div>
+          <div class="node-box b-green">Grafana Alloy (:12345)<small>自动发现容器、解析 JSON 标签、推送</small></div>
+          <div class="node-box b-green">Loki (:3100)<small>标签索引 + 压缩日志块、LogQL</small></div>
+          <div class="node-box b-purple">Grafana Tempo (:3200)<small>OTLP (:4318) 接收链路、TraceQL</small></div>
+        </div>
+      </div>
+
+      <div class="arrow-down">▼ 统一查询数据源（Provisioning 声明式自动接入 + TraceID 双向联动）</div>
+
+      <div class="arch-layer">
+        <div class="layer-tag">Layer 3 · 统一可视化与告警层</div>
+        <div class="node-row">
+          <div class="node-box b-blue" style="flex:1.4;">Grafana (:3000) 统一平台<small>同时连接 Prometheus / Loki / Tempo / MySQL</small></div>
+          <div class="node-box">监控大盘<small>QPS / P95 / 库存</small></div>
+          <div class="node-box">日志检索<small>LogQL 实时流</small></div>
+          <div class="node-box">链路瀑布图<small>Span 耗时分析</small></div>
+          <div class="node-box">告警通知<small>飞书 / 钉钉 / 企微</small></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 05: COMPARISON TABLE ==================== -->
+  <section class="slide dark" data-title="核心组件分工全维度对比">
+    <div class="chrome">
+      <span>PART 01 · 组件分工</span>
+      <span>05 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">COMPONENT RESPONSIBILITIES MATRIX</div>
+        <h2 class="slide-title">Prometheus · Loki · Tempo · Grafana 各自负责什么？</h2>
+      </div>
+      <table class="spec-table">
+        <thead>
+          <tr>
+            <th style="width:14%;">对比维度</th>
+            <th style="width:21%;">Prometheus</th>
+            <th style="width:22%;">Loki (+ Alloy)</th>
+            <th style="width:21%;">Tempo</th>
+            <th style="width:22%;">Grafana</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>核心定位</strong></td>
+            <td>指标监控与时序存储</td>
+            <td>日志聚合与检索系统</td>
+            <td>分布式链路追踪后端</td>
+            <td>统一可视化与告警平台</td>
+          </tr>
+          <tr>
+            <td><strong>处理数据</strong></td>
+            <td><span class="pill orange">Metrics</span> 数值指标</td>
+            <td><span class="pill green">Logs</span> 文本 / JSON 日志</td>
+            <td><span class="pill purple">Traces</span> Span 调用链</td>
+            <td><span class="pill">All</span> 聚合多数据源</td>
+          </tr>
+          <tr>
+            <td><strong>存储原理</strong></td>
+            <td>TSDB 时序数据库</td>
+            <td>低基数标签索引 + 压缩块</td>
+            <td>按 TraceID 索引的对象/本地块</td>
+            <td>仅存大盘/数据源/告警配置</td>
+          </tr>
+          <tr>
+            <td><strong>采集方式</strong></td>
+            <td><strong>Pull（主动拉取）</strong>为主</td>
+            <td><strong>Push（Alloy 推送）</strong></td>
+            <td><strong>Push（OTLP HTTP/gRPC）</strong></td>
+            <td>按需实时查询各后端</td>
+          </tr>
+          <tr>
+            <td><strong>查询语言</strong></td>
+            <td><code class="inline">PromQL</code></td>
+            <td><code class="inline">LogQL</code></td>
+            <td><code class="inline">TraceQL</code> / TraceID</td>
+            <td>透传各数据源原生查询语言</td>
+          </tr>
+          <tr>
+            <td><strong>典型场景</strong></td>
+            <td>CPU、内存、QPS、P95、库存</td>
+            <td>错误日志、慢 SQL、业务审计</td>
+            <td>跨服务耗时瀑布图、超时归因</td>
+            <td>监控大盘、三柱联动、告警</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 06: LAB ARCHITECTURE ==================== -->
+  <section class="slide light" data-title="本课程一键实验环境架构">
+    <div class="chrome">
+      <span>PART 01 · 实验环境</span>
+      <span>06 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">HANDS-ON DOCKER COMPOSE LAB · 8 CONTAINERS</div>
+        <h2 class="slide-title">本项目实验架构：零第三方 Go 依赖，一键启动全栈</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card accent-top">
+          <h3>业务微服务调用链与故障注入</h3>
+          <ul>
+            <li><strong>frontend (Nginx :8080)</strong>：托管故障演练台单页，将 <code class="inline">/api/*</code> 反向代理至 <code class="inline">order-service:8081</code>。</li>
+            <li><strong>order-service (Go :8081)</strong>：入口中间件统一生成/透传 <code class="inline">X-Request-ID</code> 与 <code class="inline">traceparent</code>，带 2.5s 下游超时防护。</li>
+            <li><strong>inventory-service (Go :8082)</strong>：维护内存 SKU 库存，支持 5 种教学故障模式：
+              <div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">
+                <span class="pill green">normal 201</span>
+                <span class="pill orange">slow 1.2~1.8s</span>
+                <span class="pill orange">out_of_stock 409</span>
+                <span class="pill red">error 500</span>
+                <span class="pill red">timeout 504</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+        <div class="card purple-top">
+          <h3>5 个可观测性容器与本机端口</h3>
+          <table class="spec-table">
+            <thead>
+              <tr><th>服务</th><th>端口</th><th>核心作用</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Grafana</strong></td><td><code class="inline">:3000</code></td><td>免登录，预置日志/指标大盘与 Tempo 联动</td></tr>
+              <tr><td><strong>Prometheus</strong></td><td><code class="inline">:9090</code></td><td>每 5s 拉取两个 Go 服务的 <code class="inline">/metrics</code></td></tr>
+              <tr><td><strong>Alloy</strong></td><td><code class="inline">:12345</code></td><td>采集 Docker 日志并推送 Loki（自带 UI）</td></tr>
+              <tr><td><strong>Loki</strong></td><td><code class="inline">:3100</code></td><td>存储与检索结构化 JSON 日志</td></tr>
+              <tr><td><strong>Tempo</strong></td><td><code class="inline">:3200 / :4318</code></td><td>接收 OTLP JSON Span 并提供 Trace 查询</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 07: STAGE 1 SECTION COVER ==================== -->
+  <section class="slide hero-accent" data-title="阶段一：Prometheus 指标监控与 PromQL">
+    <div class="chrome">
+      <span>STAGE 01 · METRICS MONITORING</span>
+      <span>07 / 18</span>
+    </div>
+    <div class="body">
+      <div class="kicker">FIRST PILLAR · PROMETHEUS + GRAFANA</div>
+      <h1 class="hero-title">第一阶段：指标监控<br/>Prometheus 与 PromQL 实战</h1>
+      <p class="lead" style="margin-top: 1.5vh;">
+        回答核心问题：<strong>「系统现在运行得怎么样？」</strong><br/>
+        掌握 Pull 拉取机制、Counter / Gauge / Histogram 三大指标类型，以及 RED 黄金指标（QPS、错误率、P95 延迟）与业务库存监控。
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 08: PROMETHEUS METRIC TYPES ==================== -->
+  <section class="slide light" data-title="Prometheus 工作原理与指标类型">
+    <div class="chrome">
+      <span>STAGE 01 · PROMETHEUS</span>
+      <span>08 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">PULL MODEL &amp; METRIC TYPES</div>
+        <h2 class="slide-title">Go 服务如何暴露 <code class="inline">/metrics</code>？三大核心指标类型</h2>
+      </div>
+      <div class="grid-12">
+        <div class="span-7" style="display:flex; flex-direction:column; gap:1.4vh;">
+          <div class="card orange-top">
+            <h3>1. Counter（计数器 · 像汽车总里程表）</h3>
+            <p>内存里只增不减（<code class="inline">count++</code>），进程重启归零。<strong>切忌直接画原值</strong>，必须套 <code class="inline">rate()</code> 算“车速（QPS）”。<br/>本项目：<code class="inline">http_requests_total{method, path, status}</code></p>
+          </div>
+          <div class="card green-top">
+            <h3>2. Gauge（仪表盘 · 像汽车油表 / 温度计）</h3>
+            <p>可增可减的瞬时值，直接查询当前数值就有意义。<br/>本项目：<code class="inline">inventory_stock_remaining{sku}</code>、<code class="inline">go_goroutines</code>、<code class="inline">up</code></p>
+          </div>
+          <div class="card purple-top">
+            <h3>3. Histogram（直方图 · 分桶统计分布）</h3>
+            <p>按预设耗时区间（<code class="inline">le</code>）分桶计数，用于跨多实例聚合计算 <strong>P50 / P95 / P99</strong>。<br/>本项目：<code class="inline">http_request_duration_seconds_bucket</code></p>
+          </div>
+        </div>
+        <div class="span-5" style="display:flex; flex-direction:column; gap:1.2vh;">
+          <div class="code-wrap" style="flex:1;"><button class="copy-btn" onclick="copyCode(this)">复制</button><span class="c-cmt"># GET http://inventory-service:8082/metrics</span>
+<span class="c-cmt"># Prometheus 每 5 秒定时拉取 (scrape_interval: 5s)</span>
+
+# TYPE http_requests_total counter
+http_requests_total{method="POST",status="200"} <span class="c-num">42</span>
+http_requests_total{method="POST",status="500"} <span class="c-err">3</span>
+
+# TYPE inventory_stock_remaining gauge
+inventory_stock_remaining{sku="SKU-COURSE-001"} <span class="c-num">95</span>
+inventory_stock_remaining{sku="SKU-CLOUD-002"}  <span class="c-num">50</span>
+inventory_stock_remaining{sku="SKU-GO-003"}     <span class="c-num">200</span>
+
+# TYPE http_request_duration_seconds histogram
+http_request_duration_seconds_bucket{le="0.1"} <span class="c-num">38</span>
+http_request_duration_seconds_bucket{le="1"}   <span class="c-num">40</span>
+http_request_duration_seconds_bucket{le="2.5"} <span class="c-num">44</span>
+http_request_duration_seconds_bucket{le="+Inf"} <span class="c-num">45</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 09: COUNTER DEEP DIVE ==================== -->
+  <section class="slide dark" data-title="深度答疑：为什么 Counter 内存累加、重启归零？">
+    <div class="chrome">
+      <span>STAGE 01 · INDUSTRY STANDARD</span>
+      <span>09 / 19</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">NOT A DEMO QUIRK · INDUSTRY-WIDE STANDARD (PROMETHEUS / OPENMETRICS / OTEL)</div>
+        <h2 class="slide-title">深度答疑：Counter 为什么“只增不减、进程重启归零”？</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card orange-top">
+          <h3>用“汽车总里程表 vs 油表”秒懂</h3>
+          <ul>
+            <li><strong>什么是“累计次数”？</strong> 代码里就是内存累加 <code class="inline">httpReqTotal[key]++</code>（<code class="inline">0 → 1 → 2 → 10245</code>），像汽车总里程表。直接画原值只会得到一条永远向右上爬的斜线，必须用 <code class="inline">rate()</code> 算出“当前车速（QPS）”。</li>
+            <li><strong>什么是“进程重启归零”？</strong> 计数存在进程内存里，容器发版或 <code class="inline">docker compose restart</code> 后内存清空，数字瞬间从 <code class="inline">10245 → 0 → 1 → 2</code>。</li>
+            <li><strong>归零不会算出负数吗？</strong> Prometheus 的 <code class="inline">rate()</code> 内置 <strong>Counter Reset 检测</strong>：发现数值变小就自动当成重启，按 <code class="inline">0 → 2</code> 平滑续算，曲线绝不会砸出负数尖刺。</li>
+          </ul>
+        </div>
+        <div class="card accent-top">
+          <h3>这是全行业标准，不是 Demo 特有！</h3>
+          <p>Go <code class="inline">client_golang</code>、Java Micrometer、Node.js <code class="inline">prom-client</code>、Nginx、Redis、Linux 网卡流量<strong>全都如此</strong>。为什么不存数据库/Redis 防止归零？</p>
+          <ul>
+            <li><strong>① 极致性能</strong>：高并发接口内存原子 <code class="inline">+1</code> 仅需几纳秒；每次请求写 DB/Redis 记监控会把业务拖垮。</li>
+            <li><strong>② 容器无状态解耦</strong>：Docker / K8s 随时销毁重建，业务进程只记“活着的这一生”，<strong>历史数据统一由 Prometheus TSDB 持久化</strong>。</li>
+            <li><strong>③ 容错统一下沉</strong>：归零平滑交给查询引擎统一兜底，业务代码零负担。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="highlight-box">
+        <strong>一句话总结：</strong>业务进程只管在内存里极速累加，重启归零天经地义；历史留存和归零平滑，统一交给 Prometheus 负责。
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 10: PROMQL ==================== -->
+  <section class="slide light" data-title="PromQL 核心语法与实战查询">
+    <div class="chrome">
+      <span>STAGE 01 · PROMQL</span>
+      <span>10 / 19</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">PROMQL ESSENTIALS · COPY &amp; RUN AT LOCALHOST:9090/QUERY</div>
+        <h2 class="slide-title">PromQL 语法精讲：从标签筛选到 RED 黄金指标</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card accent-top">
+          <h3>核心语法 4 件套</h3>
+          <ul>
+            <li><strong>4 种标签匹配符</strong>：<code class="inline">=</code>（等于）、<code class="inline">!=</code>（不等于）、<code class="inline">=~</code>（正则）、<code class="inline">!~</code>（正则排除）。</li>
+            <li><strong>瞬时向量 vs 区间向量</strong>：加 <code class="inline">[1m]</code> 变成区间向量，不能直接画图，必须传给 <code class="inline">rate()</code> / <code class="inline">increase()</code>。</li>
+            <li><strong>聚合与分组</strong>：<code class="inline">sum by (service, status) (...)</code> 保留指定维度；算分位数时<strong>必须保留 <code class="inline">le</code> 标签</strong>！</li>
+            <li><strong>时间窗口铁律</strong>：<code class="inline">rate()</code> 窗口至少为 <code class="inline">scrape_interval</code> 的 4 倍（5s 抓取 → 至少用 <code class="inline">[30s]</code> 或 <code class="inline">[1m]</code>）。</li>
+          </ul>
+        </div>
+        <div class="code-wrap"><button class="copy-btn" onclick="copyCode(this)">复制</button><span class="c-cmt"># 1. 查看各 SKU 实时剩余库存（Gauge）</span>
+inventory_stock_remaining
+
+<span class="c-cmt"># 2. 计算各服务按状态码分组的每秒 QPS（Counter + rate）</span>
+<span class="c-kw">sum by</span> (service, status) (<span class="c-kw">rate</span>(http_requests_total[<span class="c-num">1m</span>]))
+
+<span class="c-cmt"># 3. 计算 order-service 最近 5 分钟的 5xx 错误率（%）</span>
+<span class="c-kw">sum</span>(<span class="c-kw">rate</span>(http_requests_total{service=<span class="c-str">"order-service"</span>, status=~<span class="c-str">"5.."</span>}[<span class="c-num">5m</span>]))
+/ <span class="c-kw">sum</span>(<span class="c-kw">rate</span>(http_requests_total{service=<span class="c-str">"order-service"</span>}[<span class="c-num">5m</span>])) * <span class="c-num">100</span>
+
+<span class="c-cmt"># 4. 计算各服务 P95 响应耗时（Histogram，务必保留 le！）</span>
+<span class="c-kw">histogram_quantile</span>(<span class="c-num">0.95</span>,
+  <span class="c-kw">sum by</span> (service, le) (<span class="c-kw">rate</span>(http_request_duration_seconds_bucket[<span class="c-num">1m</span>]))
+)
+
+<span class="c-cmt"># 5. 筛选低库存预警（< 30）与 Go 堆内存（MB）</span>
+inventory_stock_remaining &lt; <span class="c-num">30</span>
+go_memstats_alloc_bytes / <span class="c-num">1024</span> / <span class="c-num">1024</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 10: STAGE 2 SECTION COVER ==================== -->
+  <section class="slide dark" data-title="阶段二：Loki + Grafana Alloy 日志体系">
+    <div class="chrome">
+      <span>STAGE 02 · STRUCTURED LOGGING &amp; LOKI</span>
+      <span>10 / 18</span>
+    </div>
+    <div class="body">
+      <div class="kicker" style="color:#4ade80;">SECOND PILLAR · GO SLOG + ALLOY + LOKI</div>
+      <h1 class="hero-title">第二阶段：日志收集<br/><span style="color:#4ade80;">Go 结构化日志 + Alloy + Loki</span></h1>
+      <p class="lead" style="margin-top: 1.5vh;">
+        回答核心问题：<strong>「系统具体发生了什么？」</strong><br/>
+        掌握 12-Factor 标准输出原则、Go <code class="inline">log/slog</code>、跨服务 <code class="inline">X-Request-ID</code> 透传、Grafana Alloy 采集流水线，以及 Loki 低基数标签治理与 LogQL。
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 11: GO SLOG & REQUEST ID ==================== -->
+  <section class="slide light" data-title="Go 结构化日志与跨服务串联">
+    <div class="chrome">
+      <span>STAGE 02 · GO LOG/SLOG</span>
+      <span>11 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">STRUCTURED LOGGING &amp; CONTEXT PROPAGATION</div>
+        <h2 class="slide-title">告别 <code class="inline">fmt.Println</code>：Go <code class="inline">log/slog</code> 与 <code class="inline">X-Request-ID</code></h2>
+      </div>
+      <div class="grid-2">
+        <div class="code-wrap"><button class="copy-btn" onclick="copyCode(this)">复制</button><span class="c-cmt">// backend/order-service/main.go</span>
+logger = slog.New(slog.NewJSONHandler(os.Stdout, &amp;slog.HandlerOptions{
+    Level: slog.LevelInfo,
+})).With(<span class="c-str">"service"</span>, <span class="c-str">"order-service"</span>)
+
+<span class="c-cmt">// 中间件统一生成/透传 request_id 与 trace_id</span>
+reqLogger := logger.With(
+    <span class="c-str">"request_id"</span>, reqID,
+    <span class="c-str">"trace_id"</span>, traceID,
+)
+
+<span class="c-cmt">// 调用下游时透传 Header，串联跨服务日志</span>
+httpReq.Header.Set(<span class="c-str">"X-Request-ID"</span>, reqID)
+httpReq.Header.Set(<span class="c-str">"traceparent"</span>, formatTraceparent(traceID, spanID))</div>
+        <div style="display:flex; flex-direction:column; gap:1.4vh;">
+          <div class="card green-top">
+            <h3>为什么必须输出 JSON 到 <code class="inline">stdout</code>？</h3>
+            <ul>
+              <li><strong>机器可解析</strong>：字段天然结构化，LogQL 可直接按 <code class="inline">duration_ms &gt; 1000</code> 数值过滤，不再写脆弱的正则。</li>
+              <li><strong>12-Factor 解耦</strong>：业务进程不关心写哪个磁盘文件、不操心日志轮转，Docker 与采集器统一接管。</li>
+              <li><strong>状态码分级</strong>：5xx 打 <code class="inline">ERROR</code>，4xx 或耗时 &gt; 1s 打 <code class="inline">WARN</code>，其余打 <code class="inline">INFO</code>。</li>
+            </ul>
+          </div>
+          <div class="code-wrap" style="font-size:12px;"><span class="c-cmt">// 标准输出 JSON 样例（Alloy 自动采集）</span>
+{<span class="c-str">"time"</span>:<span class="c-str">"2026-12-12T10:01:25Z"</span>,<span class="c-str">"level"</span>:<span class="c-err">"ERROR"</span>,
+ <span class="c-str">"service"</span>:<span class="c-str">"inventory-service"</span>,<span class="c-str">"request_id"</span>:<span class="c-str">"req-9a2f1c"</span>,
+ <span class="c-str">"trace_id"</span>:<span class="c-str">"4bf92f3577b34da6a3ce929d0e0e4736"</span>,
+ <span class="c-str">"msg"</span>:<span class="c-str">"database connection pool exhausted"</span>}</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 12: GRAFANA ALLOY ==================== -->
+  <section class="slide dark" data-title="Grafana Alloy 日志采集管道">
+    <div class="chrome">
+      <span>STAGE 02 · GRAFANA ALLOY</span>
+      <span>12 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">NEXT-GEN COLLECTOR · REPLACING PROMTAIL</div>
+        <h2 class="slide-title">Grafana Alloy：现代可观测性统一采集器</h2>
+      </div>
+      <div class="grid-12">
+        <div class="span-5" style="display:flex; flex-direction:column; gap:1.4vh;">
+          <div class="card green-top">
+            <h3>为什么从 Promtail 演进到 Alloy？</h3>
+            <ul>
+              <li><strong>官方主推替代品</strong>：Promtail 已进入维护期，Alloy 是 Grafana 新一代统一采集器。</li>
+              <li><strong>一器多用</strong>：同一套声明式管道语法，可同时采集 Logs、Metrics 与 OTLP Traces。</li>
+              <li><strong>内置可视化拓扑 UI</strong>：访问 <code class="inline">http://localhost:12345</code> 可直接看到各组件实时健康状态与数据流向。</li>
+            </ul>
+          </div>
+          <div class="card accent-top">
+            <h3>5 步声明式采集流水线</h3>
+            <p><code class="inline">discovery.docker</code> → <code class="inline">discovery.relabel</code> → <code class="inline">loki.source.docker</code> → <code class="inline">loki.process</code> → <code class="inline">loki.write</code></p>
+          </div>
+        </div>
+        <div class="span-7">
+          <div class="code-wrap" style="height:100%;"><button class="copy-btn" onclick="copyCode(this)">复制</button><span class="c-cmt">// observability/alloy/config.alloy</span>
+<span class="c-kw">discovery.docker</span> <span class="c-str">"go_services"</span> {
+  host = <span class="c-str">"unix:///var/run/docker.sock"</span>
+  filter { name = <span class="c-str">"label"</span>  values = [<span class="c-str">"logging=alloy"</span>] }
+}
+
+<span class="c-kw">loki.source.docker</span> <span class="c-str">"go_services"</span> {
+  host       = <span class="c-str">"unix:///var/run/docker.sock"</span>
+  targets    = discovery.relabel.go_services.output
+  forward_to = [loki.process.parse_json.receiver]
+}
+
+<span class="c-kw">loki.process</span> <span class="c-str">"parse_json"</span> {
+  stage.json   { expressions = { level = <span class="c-str">"level"</span> } }
+  stage.labels { values      = { level = <span class="c-str">""</span> } } <span class="c-cmt">// 仅低基数字段做 Label！</span>
+  forward_to = [loki.write.local_loki.receiver]
+}
+
+<span class="c-kw">loki.write</span> <span class="c-str">"local_loki"</span> {
+  endpoint { url = <span class="c-str">"http://loki:3100/loki/api/v1/push"</span> }
+}</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 13: LOKI & LOGQL ==================== -->
+  <section class="slide light" data-title="Loki 存储原理、标签治理与 LogQL">
+    <div class="chrome">
+      <span>STAGE 02 · LOKI &amp; LOGQL</span>
+      <span>13 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">LIKE PROMETHEUS, BUT FOR LOGS</div>
+        <h2 class="slide-title">Loki 标签设计铁律与 LogQL 实战查询</h2>
+      </div>
+      <div class="grid-2">
+        <div style="display:flex; flex-direction:column; gap:1.4vh;">
+          <div class="card red-top">
+            <h3>⚠️ 生产最大避坑：严禁高基数 Label 爆炸</h3>
+            <p>Loki 不对日志正文建倒排索引，<strong>只对 Label 建索引</strong>，正文直接高压缩存成 Chunk（所以内存占用不到 ES 的 1/5）。</p>
+            <ul>
+              <li>✅ <strong>适合做 Label（低基数）</strong>：<code class="inline">service</code>、<code class="inline">level</code>、<code class="inline">env</code></li>
+              <li>❌ <strong>严禁做 Label（高基数）</strong>：<code class="inline">request_id</code>、<code class="inline">trace_id</code>、<code class="inline">user_id</code>、<code class="inline">client_ip</code> —— 会导致索引爆炸、OOM 宕机！</li>
+            </ul>
+          </div>
+          <div class="highlight-box">
+            <strong>查询提速技巧：</strong>先用 <code class="inline">{service, level}</code> 走索引，再放文本过滤 <code class="inline">|= "req-xxx"</code>，最后放 <code class="inline">| json</code>，能大幅减少 JSON 解析量。
+          </div>
+        </div>
+        <div class="code-wrap"><button class="copy-btn" onclick="copyCode(this)">复制</button><span class="c-cmt"># LogQL 语法结构：{标签选择器} | 管道过滤/解析 | 聚合计算</span>
+
+<span class="c-cmt"># 1. 查询订单服务的所有 ERROR 日志</span>
+{service=<span class="c-str">"order-service"</span>, level=<span class="c-str">"ERROR"</span>}
+
+<span class="c-cmt"># 2. 解析 JSON 字段，筛选耗时超过 1000ms 的慢请求</span>
+{service=<span class="c-str">"order-service"</span>} | <span class="c-kw">json</span> | duration_ms &gt; <span class="c-num">1000</span>
+
+<span class="c-cmt"># 3. 按 request_id 跨所有微服务串联完整日志</span>
+{service=~<span class="c-str">".+"</span>} |= <span class="c-str">"req-替换成真实ID"</span> | <span class="c-kw">json</span>
+
+<span class="c-cmt"># 4. 日志转指标：统计最近 5 分钟各服务 ERROR 数量</span>
+<span class="c-kw">sum by</span> (service) (
+  <span class="c-kw">count_over_time</span>({level=<span class="c-str">"ERROR"</span>}[<span class="c-num">5m</span>])
+)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 14: STAGE 3 SECTION COVER ==================== -->
+  <section class="slide hero-accent" style="background:#5b21b6;" data-title="阶段三：OpenTelemetry + Tempo 链路追踪">
+    <div class="chrome">
+      <span>STAGE 03 · DISTRIBUTED TRACING</span>
+      <span>14 / 18</span>
+    </div>
+    <div class="body">
+      <div class="kicker" style="color:#ddd6fe;">THIRD PILLAR · OPENTELEMETRY + TEMPO</div>
+      <h1 class="hero-title">第三阶段：链路追踪<br/>OpenTelemetry 与 Tempo</h1>
+      <p class="lead" style="margin-top: 1.5vh;">
+        回答核心问题：<strong>「一次请求到底慢在哪里？」</strong><br/>
+        理解 Trace / Span 模型、W3C <code class="inline" style="background:rgba(255,255,255,0.2);color:#fff;">traceparent</code> 跨服务透传、OTLP 开放协议，以及 Grafana 中 Logs ↔ Traces ↔ Metrics 三柱联动。
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 15: TRACE WATERFALL ==================== -->
+  <section class="slide light" data-title="分布式追踪原理与 4 层调用瀑布图">
+    <div class="chrome">
+      <span>STAGE 03 · TRACE &amp; SPAN WATERFALL</span>
+      <span>15 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">W3C TRACEPARENT + OTLP/HTTP JSON → TEMPO (:4318)</div>
+        <h2 class="slide-title">一次慢请求的 4 层 Span 瀑布图（一眼锁定瓶颈）</h2>
+      </div>
+
+      <div class="waterfall">
+        <div class="wf-row" style="font-size:12px; color:var(--muted); border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
+          <div>SERVICE &amp; SPAN NAME</div>
+          <div>TIMELINE (0ms ──────────────────────────────── 1,550ms)</div>
+          <div style="text-align:right;">DURATION</div>
+        </div>
+        <div class="wf-row">
+          <div class="wf-name" style="color:var(--accent);">order-service · POST /api/orders</div>
+          <div class="wf-track"><div class="wf-bar" style="left:0%; width:100%; background:#2563eb;">Server Span (Root)</div></div>
+          <div class="wf-dur">1,545 ms</div>
+        </div>
+        <div class="wf-row">
+          <div class="wf-name" style="padding-left:14px; color:#0284c7;">└─ order-service · HTTP POST inventory</div>
+          <div class="wf-track"><div class="wf-bar" style="left:1.5%; width:97.5%; background:#0ea5e9;">Client Span → traceparent</div></div>
+          <div class="wf-dur">1,510 ms</div>
+        </div>
+        <div class="wf-row">
+          <div class="wf-name" style="padding-left:28px; color:#7c3aed;">└─ inventory-service · /reserve</div>
+          <div class="wf-track"><div class="wf-bar" style="left:2.2%; width:96%; background:#7c3aed;">Server Span</div></div>
+          <div class="wf-dur">1,492 ms</div>
+        </div>
+        <div class="wf-row">
+          <div class="wf-name" style="padding-left:42px; color:#dc2626;">└─ inventory-service · db.query (slow)</div>
+          <div class="wf-track"><div class="wf-bar" style="left:2.8%; width:94.5%; background:#dc2626;">⚠️ SELECT stock FOR UPDATE</div></div>
+          <div class="wf-dur" style="color:#dc2626;">1,480 ms</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card purple-top">
+          <h3>W3C <code class="inline">traceparent</code> 跨服务上下文协议</h3>
+          <div class="code-wrap" style="font-size:12px; padding:1vh 1vw;">traceparent: 00-<span class="c-kw">4bf92f3577b34da6a3ce929d0e0e4736</span>-<span class="c-num">00f067aa0ba902b7</span>-01
+             │  └──────── 32位 TraceID ────────┘ └── 16位 SpanID ┘ │
+             └版本                                                └采样标志</div>
+        </div>
+        <div class="card accent-top">
+          <h3>为什么选 OpenTelemetry（OTLP）？</h3>
+          <p>业务代码只对接中立的 OTLP 协议（本项目异步 POST JSON 到 <code class="inline">tempo:4318/v1/traces</code>），后端可在 Tempo、Jaeger、SkyWalking 或云厂商 APM 间无缝切换，<strong>彻底告别厂商锁定</strong>。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 16: TROUBLESHOOTING SOP ==================== -->
+  <section class="slide dark" data-title="实战排障 SOP：三柱联动闭环">
+    <div class="chrome">
+      <span>PART 04 · PRODUCTION SOP</span>
+      <span>16 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">CORRELATION IN GRAFANA · METRICS → TRACES → LOGS</div>
+        <h2 class="slide-title">线上突然大量请求失败：6 步标准排障 SOP</h2>
+      </div>
+
+      <div class="step-flow">
+        <div class="step-item" style="border-top-color:#ef4444;">
+          <div class="step-num" style="color:#f87171;">01</div>
+          <h4>Grafana 触发告警</h4>
+          <p>基于 Prometheus 规则发现 <code class="inline">order-service</code> 5xx 错误率超过 5%。</p>
+        </div>
+        <div class="step-item" style="border-top-color:#f97316;">
+          <div class="step-num" style="color:#fb923c;">02</div>
+          <h4>Prometheus 宏观定位</h4>
+          <p>看指标大盘：10:00 起 P95 延迟从 50ms 飙升至 2.5s，连接数打满。</p>
+        </div>
+        <div class="step-item" style="border-top-color:#a855f7;">
+          <div class="step-num" style="color:#c084fc;">03</div>
+          <h4>切 Tempo 看瀑布图</h4>
+          <p>在 Grafana Explore 筛选耗时 &gt; 1s 或报错的 Trace，展开 4 层调用链。</p>
+        </div>
+        <div class="step-item" style="border-top-color:#a855f7;">
+          <div class="step-num" style="color:#c084fc;">04</div>
+          <h4>锁定瓶颈 Span</h4>
+          <p>瀑布图标红指向 <code class="inline">inventory-service</code> 的 <code class="inline">db.query</code>，排除订单服务本身问题。</p>
+        </div>
+        <div class="step-item" style="border-top-color:#22c55e;">
+          <div class="step-num" style="color:#4ade80;">05</div>
+          <h4>一键跳转 Loki 日志</h4>
+          <p>点 <strong>Logs for this span</strong>，自动带 <code class="inline">trace_id</code> 查出两个服务的关联 JSON 日志。</p>
+        </div>
+        <div class="step-item" style="border-top-color:#3b82f6;">
+          <div class="step-num" style="color:#60a5fa;">06</div>
+          <h4>确认根因并修复</h4>
+          <p>日志明确报 <code class="inline">too many connections</code> / 行锁超时，针对性优化 SQL 与连接池。</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card green-top">
+          <h3>Loki → Tempo（Derived Fields 自动关联）</h3>
+          <p>在 <code class="inline">loki.yaml</code> 配置正则 <code class="inline">"trace_id":"([a-f0-9]+)"</code>，看日志时点击任意一条 <code class="inline">trace_id</code> 直接拉起 Tempo 瀑布图。</p>
+        </div>
+        <div class="card purple-top">
+          <h3>Tempo → Loki（Traces to Logs V2 反向关联）</h3>
+          <p>在 <code class="inline">tempo.yaml</code> 配置 <code class="inline">tracesToLogsV2</code>，在瀑布图点任意 Span 一键查看该次请求的完整结构化日志。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 17: 3-STAGE ROADMAP ==================== -->
+  <section class="slide light" data-title="三阶段学习路线与选型建议">
+    <div class="chrome">
+      <span>PART 05 · CURRICULUM ROADMAP</span>
+      <span>17 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">RECOMMENDED LEARNING &amp; ADOPTION PATH</div>
+        <h2 class="slide-title">Go 服务端 / 全栈培训：三阶段渐进式落地路线</h2>
+      </div>
+      <div class="grid-3">
+        <div class="card orange-top">
+          <div class="pill orange" style="align-self:flex-start;">STAGE 01 · 监控与告警</div>
+          <h3>Prometheus + Grafana</h3>
+          <ul>
+            <li>在 Go 服务暴露 <code class="inline">/metrics</code> 接口</li>
+            <li>掌握 RED 指标（Rate / Errors / Duration）</li>
+            <li>熟练编写 PromQL 与配置阈值告警</li>
+            <li>对应文档：<strong>第 8 课</strong></li>
+          </ul>
+        </div>
+        <div class="card green-top">
+          <div class="pill green" style="align-self:flex-start;">STAGE 02 · 日志与排障</div>
+          <h3>Loki + Alloy + Grafana</h3>
+          <ul>
+            <li>用 Go <code class="inline">log/slog</code> 输出结构化 JSON</li>
+            <li>用 Grafana Alloy 自动发现并采集容器日志</li>
+            <li>掌握 Loki 低基数标签治理与 LogQL</li>
+            <li>对应文档：<strong>第 1 ~ 7 课</strong></li>
+          </ul>
+        </div>
+        <div class="card purple-top">
+          <div class="pill purple" style="align-self:flex-start;">STAGE 03 · 链路与三柱联动</div>
+          <h3>OpenTelemetry + Tempo</h3>
+          <ul>
+            <li>通过 W3C <code class="inline">traceparent</code> 传递跨服务上下文</li>
+            <li>按 OTLP 标准上报 Span 到 Tempo</li>
+            <li>打通 Grafana Metrics ↔ Traces ↔ Logs 互跳</li>
+            <li>对应文档：<strong>第 9 课</strong></li>
+          </ul>
+        </div>
+      </div>
+      <div class="highlight-box">
+        <strong>生产架构师建议：</strong>不要一上来就堆砌最重的组件（如 ELK + SkyWalking 吃掉 8GB 内存）。<strong>Prometheus + Loki + Grafana + Alloy</strong> 轻量、低内存、云原生标准，已能满足绝大多数中小型团队的生产需求；业务复杂度上来后再平滑接入 Tempo。
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 18: HANDS-ON LAB & CLOSING ==================== -->
+  <section class="slide dark" data-title="课堂动手实验清单与快速入口">
+    <div class="chrome">
+      <span>HANDS-ON LAB · LET'S RUN IT</span>
+      <span>18 / 18</span>
+    </div>
+    <div class="body">
+      <div>
+        <div class="kicker">READY TO PRACTICE · ONE COMMAND TO LAUNCH ALL 8 CONTAINERS</div>
+        <h2 class="slide-title">课堂动手实验清单：现在就跑起来！</h2>
+      </div>
+      <div class="code-wrap"><button class="copy-btn" onclick="copyCode(this)">复制</button>docker compose up -d --build</div>
+      <div class="grid-4">
+        <div class="card accent-top">
+          <h3>① 故障演练台</h3>
+          <p><code class="inline">localhost:8080</code></p>
+          <p>点击「混合流量」「慢查询」「数据库 500」「下游超时」制造真实故障。</p>
+        </div>
+        <div class="card orange-top">
+          <h3>② Prometheus UI</h3>
+          <p><code class="inline">localhost:9090/query</code></p>
+          <p>检查 Targets 状态，亲手敲 PromQL 查询库存、QPS 与 P95 延迟。</p>
+        </div>
+        <div class="card green-top">
+          <h3>③ Alloy 管道 UI</h3>
+          <p><code class="inline">localhost:12345</code></p>
+          <p>实时查看 Docker 容器发现、JSON 解析与推送 Loki 的组件拓扑。</p>
+        </div>
+        <div class="card purple-top">
+          <h3>④ Grafana 大盘</h3>
+          <p><code class="inline">localhost:3000</code></p>
+          <p>免登录直接看日志大盘、指标大盘，体验 Tempo 瀑布图 ↔ Loki 互跳！</p>
+        </div>
+      </div>
+      <div style="text-align:center; font-size:min(1.25vw, 2vh); color:#94a3b8; margin-top:0.5vh;">
+        配套 9 节完整文字教程见仓库 <code class="inline">course/README.md</code> · 祝大家在服务端工程之路上越走越稳！
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- Progress Bar & Bottom Navigation -->
+<div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+<nav class="nav-bar">
+  <div>
+    <span id="slideCounter">01 / 18</span>
+    <span style="margin-left:14px; color:#64748b;" id="slideTitleHint">课程封面</span>
+  </div>
+  <div class="nav-btns">
+    <button class="nav-btn" onclick="toggleOverview()">总览 (ESC)</button>
+    <button class="nav-btn" onclick="prevSlide()">← 上一页</button>
+    <button class="nav-btn" onclick="nextSlide()">下一页 →</button>
+  </div>
+</nav>
+
+<!-- ESC Overview Grid -->
+<div class="overview-overlay" id="overviewOverlay">
+  <div class="overview-head">
+    <span style="font-size:16px; font-weight:700;">幻灯片总览（点击任意页跳转 · ESC 关闭）</span>
+    <button class="nav-btn" onclick="toggleOverview()">关闭 ✕</button>
+  </div>
+  <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<script>
+  const deck = document.getElementById('deck');
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const counterEl = document.getElementById('slideCounter');
+  const titleHintEl = document.getElementById('slideTitleHint');
+  const progressEl = document.getElementById('progressFill');
+  const overviewOverlay = document.getElementById('overviewOverlay');
+  const overviewGrid = document.getElementById('overviewGrid');
+
+  let current = 0;
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function goTo(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    deck.style.transform = `translateX(-${current * 100}vw)`;
+    counterEl.textContent = `${pad(current + 1)} / ${pad(slides.length)}`;
+    titleHintEl.textContent = slides[current].dataset.title || '';
+    progressEl.style.width = `${((current + 1) / slides.length) * 100}%`;
+    history.replaceState(null, '', `#${current + 1}`);
+    renderOverviewActive();
+  }
+
+  function nextSlide() { goTo(current + 1); }
+  function prevSlide() { goTo(current - 1); }
+
+  function toggleOverview() {
+    overviewOverlay.classList.toggle('open');
+    renderOverviewActive();
+  }
+
+  function buildOverview() {
+    slides.forEach((s, idx) => {
+      const numSpan = s.querySelector('.chrome span:last-child');
+      if (numSpan) numSpan.textContent = `${pad(idx + 1)} / ${pad(slides.length)}`;
+    });
+    overviewGrid.innerHTML = slides.map((s, idx) => `
+      <div class="ov-card" data-idx="${idx}" onclick="goTo(${idx}); toggleOverview();">
+        <div class="ov-num">SLIDE ${pad(idx + 1)}</div>
+        <div class="ov-title">${s.dataset.title || 'Slide ' + (idx + 1)}</div>
+        <div class="ov-sub">${s.querySelector('.chrome span')?.textContent || ''}</div>
+      </div>
+    `).join('');
+  }
+
+  function renderOverviewActive() {
+    overviewGrid.querySelectorAll('.ov-card').forEach((el, idx) => {
+      el.classList.toggle('active', idx === current);
+    });
+  }
+
+  function copyCode(btn) {
+    const wrap = btn.parentElement;
+    const clone = wrap.cloneNode(true);
+    const b = clone.querySelector('.copy-btn');
+    if (b) b.remove();
+    navigator.clipboard?.writeText(clone.innerText.trim());
+    const old = btn.textContent;
+    btn.textContent = '已复制 ✓';
+    setTimeout(() => { btn.textContent = old; }, 1400);
+  }
+
+  // Keyboard navigation
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { toggleOverview(); return; }
+    if (overviewOverlay.classList.contains('open')) return;
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+      e.preventDefault(); nextSlide();
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault(); prevSlide();
+    } else if (e.key === 'Home') {
+      goTo(0);
+    } else if (e.key === 'End') {
+      goTo(slides.length - 1);
+    }
+  });
+
+  // Touch swipe support
+  let touchStartX = 0;
+  window.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; });
+  window.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].screenX - touchStartX;
+    if (Math.abs(dx) > 50) { dx < 0 ? nextSlide() : prevSlide(); }
+  });
+
+  buildOverview();
+  const initHash = parseInt(location.hash.replace('#', ''), 10);
+  goTo(Number.isFinite(initHash) ? initHash - 1 : 0);
+</script>
+</body>
+</html>

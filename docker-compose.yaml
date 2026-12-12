@@ -1,0 +1,129 @@
+services:
+  # ==================== 前端教学实验台 ====================
+  frontend:
+    build:
+      context: ./frontend
+    container_name: demo-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - order-service
+    networks:
+      - o11y-net
+
+  # ==================== Go 后端服务 ====================
+  order-service:
+    build:
+      context: ./backend/order-service
+    container_name: demo-order-service
+    environment:
+      - PORT=8081
+      - INVENTORY_SERVICE_URL=http://inventory-service:8082
+      - OTLP_TRACES_URL=http://tempo:4318/v1/traces
+    labels:
+      - "logging=alloy"
+    depends_on:
+      - inventory-service
+      - tempo
+    networks:
+      - o11y-net
+
+  inventory-service:
+    build:
+      context: ./backend/inventory-service
+    container_name: demo-inventory-service
+    environment:
+      - PORT=8082
+      - OTLP_TRACES_URL=http://tempo:4318/v1/traces
+    labels:
+      - "logging=alloy"
+    depends_on:
+      - tempo
+    networks:
+      - o11y-net
+
+  # ==================== 日志可观测性组件（Alloy + Loki） ====================
+  loki:
+    image: grafana/loki:2.9.8
+    container_name: demo-loki
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./observability/loki/loki-config.yaml:/etc/loki/local-config.yaml:ro
+    ports:
+      - "3100:3100"
+    networks:
+      - o11y-net
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: demo-alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - /etc/alloy/config.alloy
+    ports:
+      - "12345:12345"
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    networks:
+      - o11y-net
+
+  # ==================== 指标可观测性组件（Prometheus） ====================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: demo-prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=24h"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - order-service
+      - inventory-service
+    networks:
+      - o11y-net
+
+  # ==================== 链路追踪组件（Tempo / OTLP） ====================
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: demo-tempo
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200"
+      - "4318:4318"
+    networks:
+      - o11y-net
+
+  # ==================== 统一可视化平台（Grafana） ====================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: demo-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_USERS_DEFAULT_THEME=dark
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/go-logs-dashboard.json
+    volumes:
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning/dashboards/dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml:ro
+      - ./observability/grafana/provisioning/dashboards/go-logs-dashboard.json:/var/lib/grafana/dashboards/go-logs-dashboard.json:ro
+      - ./observability/grafana/provisioning/dashboards/go-metrics-dashboard.json:/var/lib/grafana/dashboards/go-metrics-dashboard.json:ro
+    depends_on:
+      - loki
+      - prometheus
+      - tempo
+    networks:
+      - o11y-net
+
+networks:
+  o11y-net:
+    driver: bridge

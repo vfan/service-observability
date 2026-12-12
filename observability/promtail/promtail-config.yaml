@@ -1,0 +1,34 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: docker-go-services
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+        filters:
+          - name: label
+            values: ["logging=promtail"]
+    relabel_configs:
+      # 从 docker compose 服务名提取 service 标签
+      - source_labels: ["__meta_docker_container_label_com_docker_compose_service"]
+        target_label: "service"
+      # 记录容器名，去掉开头的 '/'
+      - source_labels: ["__meta_docker_container_name"]
+        regex: "/(.*)"
+        target_label: "container"
+    pipeline_stages:
+      # 解析 Go log/slog 输出的 JSON 日志，只将低基数的 level 提取为 Loki Label
+      # 注意：高基数字段（如 request_id、order_id）不要设为 Label，保留在日志体中用 LogQL 查询
+      - json:
+          expressions:
+            level: level
+      - labels:
+          level:

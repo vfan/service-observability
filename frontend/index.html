@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>可观测性教学实验台 - Go + Loki + Grafana</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 28px 20px 48px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .header-links {
+      display: flex;
+      gap: 10px;
+    }
+    .link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      color: #fff;
+      background: #ea580c;
+      transition: opacity .15s;
+    }
+    .link-btn.secondary {
+      background: #334155;
+    }
+    .link-btn:hover { opacity: .88; }
+
+    .arch {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 22px;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .arch code {
+      color: #e2e8f0;
+      background: #0f172a;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 22px;
+    }
+    .panel-title {
+      margin: 0 0 14px;
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+    label {
+      font-size: 13px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    select, input[type="number"] {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+    button.action-btn {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 12px;
+      background: #0f172a;
+      color: var(--text);
+      text-align: left;
+      transition: transform .1s, border-color .15s, background .15s;
+    }
+    button.action-btn:hover {
+      transform: translateY(-1px);
+      background: #172554;
+    }
+    button.action-btn:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .btn-title {
+      font-weight: 600;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .btn-desc {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .dot-green { background: var(--green); }
+    .dot-amber { background: var(--amber); }
+    .dot-red { background: var(--red); }
+    .dot-purple { background: var(--purple); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 12px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-ok { background: rgba(34,197,94,.18); color: #4ade80; }
+    .badge-warn { background: rgba(245,158,11,.18); color: #fbbf24; }
+    .badge-err { background: rgba(239,68,68,.18); color: #f87171; }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+    .small-btn {
+      cursor: pointer;
+      background: #334155;
+      color: #e2e8f0;
+      border: none;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+      text-decoration: none;
+      margin-right: 6px;
+    }
+    .small-btn:hover { background: #475569; }
+    .small-btn.trace { background: #2563eb; color: #fff; }
+    .small-btn.trace:hover { background: #1d4ed8; }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>可观测性全链路教学实验台（Logs + Metrics + Traces）</h1>
+        <p class="subtitle">Go (slog + OTLP) + Grafana Alloy + Loki + Prometheus + Tempo + Grafana</p>
+      </div>
+      <div class="header-links">
+        <a class="link-btn" href="http://localhost:3000/d/go-logs-o11y/go-service-logs" target="_blank">日志大盘 ↗</a>
+        <a class="link-btn" href="http://localhost:3000/d/go-metrics-o11y" target="_blank">指标大盘 ↗</a>
+        <a class="link-btn secondary" href="http://localhost:9090/query" target="_blank">Prometheus ↗</a>
+        <a class="link-btn secondary" href="http://localhost:12345" target="_blank">Alloy UI ↗</a>
+        <a class="link-btn secondary" href="http://localhost:3000/explore" target="_blank">Explore ↗</a>
+      </div>
+    </header>
+
+    <div class="arch">
+      <span>调用链路：</span>
+      <code>Browser (Frontend)</code> →
+      <code>Nginx (/api)</code> →
+      <code>order-service (Go)</code> →
+      <code>inventory-service (Go)</code>
+      <span style="margin-left:auto;">观测链路：<code>Alloy → Loki</code> · <code>Prometheus</code> · <code>OTLP → Tempo</code> → <code>Grafana</code></span>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span>故障注入与流量控制台</span>
+      </div>
+      <div class="controls-row">
+        <label>
+          商品 SKU：
+          <select id="sku">
+            <option value="SKU-COURSE-001">SKU-COURSE-001（可观测性实战课）</option>
+            <option value="SKU-CLOUD-002">SKU-CLOUD-002（云原生架构指南）</option>
+            <option value="SKU-GO-003">SKU-GO-003（Go 并发编程）</option>
+          </select>
+        </label>
+        <label>
+          购买数量：
+          <input id="qty" type="number" min="1" max="10" value="1" style="width: 68px;" />
+        </label>
+      </div>
+
+      <div class="btn-grid">
+        <button class="action-btn" onclick="sendOrder('normal')">
+          <div class="btn-title"><span class="dot dot-green"></span>正常下单</div>
+          <div class="btn-desc">201 Created · 产生正常 INFO 日志</div>
+        </button>
+
+        <button class="action-btn" onclick="sendOrder('slow')">
+          <div class="btn-title"><span class="dot dot-amber"></span>模拟慢查询</div>
+          <div class="btn-desc">延迟 1.2~1.8s · 触发 WARN 慢日志</div>
+        </button>
+
+        <button class="action-btn" onclick="sendOrder('out_of_stock')">
+          <div class="btn-title"><span class="dot dot-amber"></span>模拟库存不足</div>
+          <div class="btn-desc">409 Conflict · 业务拒绝 WARN 日志</div>
+        </button>
+
+        <button class="action-btn" onclick="sendOrder('error')">
+          <div class="btn-title"><span class="dot dot-red"></span>模拟数据库 500</div>
+          <div class="btn-desc">500 Error · 连接池耗尽 ERROR 日志</div>
+        </button>
+
+        <button class="action-btn" onclick="sendOrder('timeout')">
+          <div class="btn-title"><span class="dot dot-red"></span>模拟下游超时</div>
+          <div class="btn-desc">504 Timeout · 跨服务超时排障演练</div>
+        </button>
+
+        <button class="action-btn" id="burstBtn" onclick="sendBurst()">
+          <div class="btn-title"><span class="dot dot-purple"></span>模拟一波混合流量</div>
+          <div class="btn-desc">连续发送 12 个随机请求，拉高大盘曲线</div>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span>最近请求记录（点击「追踪日志」可按 Request ID 在 Grafana 串联跨服务日志）</span>
+        <button class="small-btn" onclick="clearHistory()">清空记录</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>模式</th>
+            <th>HTTP 状态</th>
+            <th>耗时</th>
+            <th>Request ID</th>
+            <th>返回信息</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="historyBody">
+          <tr><td colspan="7" class="empty">点击上方按钮发起请求，观察日志采集与跨服务串联效果</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const historyList = [];
+    const modeLabels = {
+      normal: "正常下单",
+      slow: "慢查询",
+      out_of_stock: "库存不足",
+      error: "数据库 500",
+      timeout: "下游超时"
+    };
+
+    async function sendOrder(mode) {
+      const sku = document.getElementById("sku").value;
+      const quantity = parseInt(document.getElementById("qty").value, 10) || 1;
+      const start = performance.now();
+      const timeStr = new Date().toLocaleTimeString();
+
+      try {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sku, quantity, mode })
+        });
+        const data = await res.json();
+        const elapsed = Math.round(performance.now() - start);
+        const reqId = data.request_id || res.headers.get("X-Request-ID") || "-";
+        const traceId = data.trace_id || res.headers.get("X-Trace-ID") || "";
+
+        addHistory({
+          time: timeStr,
+          mode: modeLabels[mode] || mode,
+          status: res.status,
+          latency: `${data.latency_ms ?? elapsed} ms`,
+          requestId: reqId,
+          traceId: traceId,
+          message: data.message || "-"
+        });
+      } catch (err) {
+        addHistory({
+          time: timeStr,
+          mode: modeLabels[mode] || mode,
+          status: 0,
+          latency: `${Math.round(performance.now() - start)} ms`,
+          requestId: "-",
+          message: "网络请求失败: " + err.message
+        });
+      }
+    }
+
+    async function sendBurst() {
+      const btn = document.getElementById("burstBtn");
+      btn.disabled = true;
+      const modes = ["normal", "normal", "normal", "normal", "normal", "slow", "out_of_stock", "error", "normal", "slow", "error", "normal"];
+      await Promise.all(modes.map((m, idx) => new Promise(resolve => {
+        setTimeout(() => sendOrder(m).finally(resolve), idx * 180);
+      })));
+      btn.disabled = false;
+    }
+
+    function addHistory(item) {
+      historyList.unshift(item);
+      if (historyList.length > 30) historyList.pop();
+      renderHistory();
+    }
+
+    function clearHistory() {
+      historyList.length = 0;
+      renderHistory();
+    }
+
+    function copyText(text) {
+      navigator.clipboard?.writeText(text);
+    }
+
+    function renderHistory() {
+      const tbody = document.getElementById("historyBody");
+      if (historyList.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">点击上方按钮发起请求，观察日志采集与跨服务串联效果</td></tr>';
+        return;
+      }
+      tbody.innerHTML = historyList.map(row => {
+        const badgeClass = row.status >= 500 || row.status === 0 ? "badge-err"
+          : (row.status >= 400 ? "badge-warn" : "badge-ok");
+        const grafanaUrl = `http://localhost:3000/d/go-logs-o11y/go-service-logs?orgId=1&var-service=All&var-level=All&var-request_id=${encodeURIComponent(row.requestId)}&from=now-15m&to=now`;
+        const tempoPanes = encodeURIComponent(JSON.stringify({
+          t1: {
+            datasource: "tempo",
+            queries: [{ refId: "A", datasource: { type: "tempo", uid: "tempo" }, queryType: "traceql", query: row.traceId }],
+            range: { from: "now-15m", to: "now" }
+          }
+        }));
+        const tempoUrl = `http://localhost:3000/explore?schemaVersion=1&panes=${tempoPanes}`;
+        return `
+          <tr>
+            <td>${row.time}</td>
+            <td>${row.mode}</td>
+            <td><span class="badge ${badgeClass}">${row.status}</span></td>
+            <td>${row.latency}</td>
+            <td class="mono">${row.requestId}</td>
+            <td>${row.message}</td>
+            <td>
+              ${row.requestId !== "-" ? `
+                <button class="small-btn" onclick="copyText('${row.requestId}')">复制</button>
+                <a class="small-btn trace" href="${grafanaUrl}" target="_blank">日志 ↗</a>
+                ${row.traceId ? `<a class="small-btn" style="background:#7c3aed;color:#fff;" href="${tempoUrl}" target="_blank">链路 ↗</a>` : ""}
+              ` : "-"}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+  </script>
+</body>
+</html>
