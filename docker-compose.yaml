@@ -6,6 +6,8 @@ services:
     container_name: demo-frontend
     ports:
       - "8080:80"
+    labels:
+      - "logging=alloy"
     depends_on:
       - order-service
     networks:
